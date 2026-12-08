@@ -118,7 +118,8 @@ import { decodeCompact, buildFootprint, cumulativeDelta, volumeProfile, findImba
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
 const prefersDark = matchMedia("(prefers-color-scheme: dark)").matches;
-root.dataset.theme = localStorage.getItem("ofp-theme") || (prefersDark ? "dark" : "light");
+const hashTheme = (location.hash.match(/theme=(dark|light)/) || [])[1];
+root.dataset.theme = hashTheme || localStorage.getItem("ofp-theme") || (prefersDark ? "dark" : "light");
 const theme = () => (root.dataset.theme === "dark" ? DARK : LIGHT);
 
 let trades = [];
