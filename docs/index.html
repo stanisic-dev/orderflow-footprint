@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>orderflow-footprint — footprint chart from raw trades</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Footprint candles, imbalances, delta, CVD, volume profile and absorption built in the browser from three hours of public BTCUSDT trades.">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --soft: #f6f8fa;
+    --accent: #0969da; --good: #1a7f37; --bad: #cf222e;
+  }
+  :root[data-theme="dark"] { --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --line: #30363d; --soft: #151b23; --accent: #4493f8; --good: #3fb950; --bad: #f85149; }
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  html[data-theme="dark"] { color-scheme: dark; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; max-width: 820px; }
+  a { color: var(--accent); }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 14px; }
+  .controls label { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  select, button { height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+  button { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button svg { width: 16px; height: 16px; }
+  .replay { flex: 1 1 260px; }
+  .replay input { width: 100%; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+  .chart-wrap { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+  #chart { display: block; width: 100%; height: 600px; cursor: crosshair; }
+  #tip { position: absolute; pointer-events: none; z-index: 5; display: none; min-width: 190px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: var(--fg); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  #tip b { font-weight: 600; }
+  .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: var(--soft); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .kv span:nth-child(even) { text-align: right; white-space: nowrap; }
+  #ladder { display: block; width: 100%; height: 330px; border-radius: 6px; }
+  .note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  ul.events { list-style: none; margin: 0; padding: 0; font-size: 13px; max-height: 190px; overflow: auto; font-variant-numeric: tabular-nums; }
+  ul.events li { padding: 3px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }
+  .pos { color: var(--good); } .neg { color: var(--bad); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  #status { font-size: 13px; color: var(--muted); }
+  footer { margin-top: 36px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } .side { display: grid; grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 600px) { #chart { height: 470px; } .side { grid-template-columns: 1fr; } main { padding: 22px 12px 40px; } h1 { font-size: 23px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>orderflow-footprint</h1>
+  <p class="lead">Three hours of real BTCUSDT perpetual trades (Binance, 6 Dec 2026, 14:00–17:00 UTC, 936k trades from
+  <a href="https://data.binance.vision/">data.binance.vision</a>) turned into footprint candles in your browser, with the same code as the
+  <a href="https://github.com/stanisic-dev/orderflow-footprint">library</a>. Scroll to zoom time, Shift+scroll to zoom price, drag to pan, double-click to refit.</p>
+
+  <div class="controls">
+    <label>Timeframe
+      <select id="tf"><option value="60000" selected>1 minute</option><option value="300000">5 minutes</option><option value="900000">15 minutes</option></select>
+    </label>
+    <label>Row size
+      <select id="row"><option value="5">$5</option><option value="10" selected>$10</option><option value="25">$25</option><option value="50">$50</option></select>
+    </label>
+    <label>Imbalance ratio
+      <select id="ratio"><option value="2">200 %</option><option value="3" selected>300 %</option><option value="4">400 %</option></select>
+    </label>
+    <label class="replay"><span>Replay up to <b id="upto">17:00</b></span>
+      <input id="slider" type="range" min="1" max="1" value="1" aria-label="Replay position">
+    </label>
+    <button id="play" type="button" aria-label="Play replay"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg><span>Play</span></button>
+    <button id="theme" type="button" aria-label="Toggle theme"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.5v11a5.5 5.5 0 0 1 0-11z"/></svg><span>Theme</span></button>
+  </div>
+  <div id="status">Loading trades…</div>
+
+  <div class="layout">
+    <div>
+      <div class="chart-wrap">
+        <canvas id="chart" aria-label="Footprint chart"></canvas>
+        <div id="tip" role="status"></div>
+      </div>
+      <div class="legend">
+        <span><i class="sw" style="background:#e3b341"></i>POC of the candle</span>
+        <span><i class="sw" style="background:#2ea043"></i>buy imbalance (ask vs bid one row below)</span>
+        <span><i class="sw" style="background:#da3633"></i>sell imbalance</span>
+        <span>bar on the right edge = 3+ stacked imbalances</span>
+        <span><i class="sw" style="background:#58a6ff"></i>absorption (faded = not yet confirmed)</span>
+      </div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2>Session</h2>
+        <div class="kv" id="stats"></div>
+      </div>
+      <div class="card">
+        <h2>DOM ladder</h2>
+        <canvas id="ladder" aria-label="Order book ladder"></canvas>
+        <p class="note">aggTrades carry no resting orders, so the book here is <b>synthetic</b>, generated around the replay price. The thin outer bars are the volume that really traded in the current candle.</p>
+      </div>
+      <div class="card">
+        <h2>Events</h2>
+        <ul class="events" id="events"></ul>
+      </div>
+    </div>
+  </div>
+
+  <footer>Data: Binance public aggTrades, trimmed and delta-encoded to 1.6 MB (<code>tools/encode_aggtrades.py</code>). Nothing is sent anywhere; there is no backend.</footer>
+</main>
+
+<script type="module">
+import { decodeCompact, buildFootprint, cumulativeDelta, volumeProfile, findImbalances, findStackedImbalances, findAbsorption, buildLadder, withTraded, drawLadder, FootprintChart, DARK, LIGHT, formatVolume } from "./lib/index.js";
+
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const prefersDark = matchMedia("(prefers-color-scheme: dark)").matches;
+root.dataset.theme = localStorage.getItem("ofp-theme") || (prefersDark ? "dark" : "light");
+const theme = () => (root.dataset.theme === "dark" ? DARK : LIGHT);
+
+let trades = [];
+let candlesAll = [];
+let opts = { tf: 60000, row: 10, ratio: 3 };
+
+const tip = $("tip");
+const chart = new FootprintChart($("chart"), {
+  rowSize: opts.row,
+  theme: theme(),
+  absorption: { confirmBars: 3 },
+  onHover: showTip,
+});
+
+async function load() {
+  const res = await fetch("data/btcusdt-2026-12-06.csv.gz");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  let text;
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+    text = await new Response(stream).text();
+  } else {
+    text = new TextDecoder().decode(buf); // the server already decoded it
+  }
+  return decodeCompact(text);
+}
+
+function rebuild(keepPosition) {
+  const t0 = performance.now();
+  candlesAll = buildFootprint(trades, { timeframe: opts.tf, rowSize: opts.row });
+  const slider = $("slider");
+  const wasEnd = !keepPosition || Number(slider.value) >= Number(slider.max);
+  slider.max = String(candlesAll.length);
+  if (wasEnd) slider.value = slider.max;
+  render(false);
+  $("status").textContent = `${trades.length.toLocaleString("en")} trades → ${candlesAll.length} candles in ${Math.round(performance.now() - t0)} ms`;
+}
+
+function render(keepView) {
+  const n = Number($("slider").value);
+  const candles = candlesAll.slice(0, n);
+  chart.setData(candles, opts.row, keepView);
+  if (!keepView) chart.scrollToEnd();
+  const last = candles[candles.length - 1];
+  $("upto").textContent = last ? hhmm(last.closeTime) : "–";
+  stats(candles);
+  ladder(last);
+  events(candles);
+}
+
+function stats(candles) {
+  const prof = volumeProfile(candles, opts.row);
+  const cvd = cumulativeDelta(candles);
+  const vol = candles.reduce((s, c) => s + c.volume, 0);
+  const last = candles[candles.length - 1];
+  const rows = [
+    ["Last price", last ? last.close.toFixed(1) : "–"],
+    ["Volume", `${formatVolume(vol)} BTC`],
+    ["CVD", signed(cvd.at(-1)?.cvd ?? 0)],
+    ["POC", fmt(prof.poc)],
+    ["Value area high", fmt(prof.vah + opts.row)],
+    ["Value area low", fmt(prof.val)],
+    ["Trades", candles.reduce((s, c) => s + c.trades, 0).toLocaleString("en")],
+  ];
+  $("stats").innerHTML = rows.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("");
+}
+
+// Deterministic synthetic book around the price, so the ladder renderer has something to draw.
+function syntheticBook(mid, seed) {
+  let s = Math.floor(seed / 1000) % 2147483647 || 1;
+  const rnd = () => ((s = (s * 48271) % 2147483647) / 2147483647);
+  const bids = [], asks = [];
+  const best = Math.floor(mid * 10) / 10;
+  for (let i = 0; i < 400; i++) {
+    const wall = i > 30 && rnd() > 0.985 ? 25 : 1;
+    bids.push([+(best - i * 0.5).toFixed(1), +(rnd() * 2.4 * wall + 0.05).toFixed(3)]);
+    asks.push([+(best + 0.1 + i * 0.5).toFixed(1), +(rnd() * 2.4 * wall + 0.05).toFixed(3)]);
+  }
+  return { bids, asks };
+}
+
+function ladder(candle) {
+  const cv = $("ladder");
+  const r = cv.getBoundingClientRect();
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.round(r.width * dpr);
+  cv.height = Math.round(r.height * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!candle) return;
+  const l = withTraded(buildLadder(syntheticBook(candle.close, candle.openTime), { rowSize: opts.row, depth: 9 }), candle.levels, opts.row);
+  drawLadder(ctx, l, { x: 0, y: 0, w: r.width, h: r.height }, theme(), opts.row < 1 ? 1 : 0);
+}
+
+function events(candles) {
+  const out = [];
+  candles.forEach((c) => {
+    for (const s of findStackedImbalances(findImbalances(c, { rowSize: opts.row, ratio: opts.ratio }), opts.row, 3)) {
+      out.push({ t: c.openTime, html: `<span>${hhmm(c.openTime)} stacked ${s.side} ×${s.count}</span><span class="${s.side === "buy" ? "pos" : "neg"}">${s.from}–${s.to + opts.row}</span>` });
+    }
+  });
+  for (const a of findAbsorption(candles, { rowSize: opts.row, confirmBars: 3 })) {
+    out.push({ t: a.time, html: `<span>${hhmm(a.time)} absorption ${a.side === "bid" ? "at low" : "at high"}${a.confirmed ? "" : " (open)"}</span><span>${a.price.toFixed(1)} · ${formatVolume(a.volume)}</span>` });
+  }
+  out.sort((a, b) => b.t - a.t);
+  $("events").innerHTML = out.length ? out.slice(0, 60).map((e) => `<li>${e.html}</li>`).join("") : "<li><span>None at these settings</span></li>";
+}
+
+function showTip(h) {
+  if (!h) { tip.style.display = "none"; return; }
+  const c = h.candle;
+  const im = h.level ? h.imbalances.filter((i) => i.price === h.level.price) : [];
+  tip.innerHTML = [
+    `<b>${hhmm(c.openTime)}–${hhmm(c.closeTime)} UTC</b>`,
+    `O ${c.open.toFixed(1)} H ${c.high.toFixed(1)}`,
+    `L ${c.low.toFixed(1)} C ${c.close.toFixed(1)}`,
+    `Vol ${formatVolume(c.volume)} · Δ <span class="${c.delta >= 0 ? "pos" : "neg"}">${signed(c.delta)}</span>`,
+    `CVD ${signed(h.cvd)} · POC ${c.poc}`,
+    h.level ? `Row ${h.level.price}: bid ${formatVolume(h.level.bid)} × ask ${formatVolume(h.level.ask)}` : "",
+    ...im.map((i) => `${i.side} imbalance ${Number.isFinite(i.ratio) ? i.ratio.toFixed(1) + "×" : "∞"}`),
+  ].filter(Boolean).join("<br>");
+  tip.style.display = "block";
+  const wrap = tip.parentElement.getBoundingClientRect();
+  const w = tip.offsetWidth, hh = tip.offsetHeight;
+  let x = h.x + 16, y = h.y + 16;
+  if (x + w > wrap.width - 4) x = h.x - w - 16;
+  if (y + hh > wrap.height - 4) y = h.y - hh - 16;
+  tip.style.left = Math.max(4, x) + "px";
+  tip.style.top = Math.max(4, y) + "px";
+}
+
+const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+const signed = (v) => `${v >= 0 ? "+" : ""}${formatVolume(v)}`;
+const fmt = (p) => (Number.isFinite(p) ? p.toFixed(0) : "–");
+
+$("tf").onchange = (e) => { opts.tf = Number(e.target.value); rebuild(false); };
+$("row").onchange = (e) => { opts.row = Number(e.target.value); rebuild(true); };
+$("ratio").onchange = (e) => { opts.ratio = Number(e.target.value); chartRatio(); render(true); };
+$("slider").oninput = () => render(true);
+$("theme").onclick = () => {
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("ofp-theme", root.dataset.theme);
+  chart.setTheme(theme());
+  render(true);
+};
+
+function chartRatio() {
+  chart.configure({ imbalanceRatio: opts.ratio });
+}
+
+let timer = 0;
+$("play").onclick = () => {
+  const s = $("slider");
+  const btn = $("play");
+  if (timer) { clearInterval(timer); timer = 0; btn.querySelector("span").textContent = "Play"; return; }
+  if (Number(s.value) >= Number(s.max)) s.value = "12";
+  btn.querySelector("span").textContent = "Pause";
+  timer = setInterval(() => {
+    if (Number(s.value) >= Number(s.max)) { clearInterval(timer); timer = 0; btn.querySelector("span").textContent = "Play"; return; }
+    s.value = String(Number(s.value) + 1);
+    render(true);
+    chart.scrollToEnd();
+  }, 450);
+};
+addEventListener("resize", () => render(true));
+
+try {
+  trades = await load();
+  rebuild(false);
+} catch (e) {
+  $("status").textContent = `Could not load the sample data: ${e.message}`;
+}
+</script>
+</body>
+</html>
