@@ -159,14 +159,12 @@ flowchart LR
   LD --> LC["ladder-chart.ts<br/>DOM ladder"]
 ```
 
-
 ## Tech stack
 
 - TypeScript 5 (strict), no runtime dependencies
 - Canvas 2D renderer with zoom and pan
 - Python helper to encode Binance aggTrades for the demo
 - `node:test`, GitHub Actions, GitHub Pages
-
 
 ## Testing
 
