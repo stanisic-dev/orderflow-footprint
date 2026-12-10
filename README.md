@@ -1,13 +1,36 @@
+<!-- orderflow-footprint · README styled per stanisic-dev README-STYLE.md -->
+<p align="center">
+  <a href="https://stanisic-dev.github.io/orderflow-footprint/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/media/banner-dark.png">
+      <source media="(prefers-color-scheme: light)" srcset="docs/media/banner-light.png">
+      <img alt="orderflow-footprint — Footprint candles, CVD and DOM from raw trades" src="docs/media/banner-dark.png" width="100%">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/stanisic-dev/orderflow-footprint/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/stanisic-dev/orderflow-footprint/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square"></a>
+  <a href="https://github.com/stanisic-dev/orderflow-footprint/commits/main"><img alt="Version" src="https://img.shields.io/badge/version-0.1.0-ff8a3d?style=flat-square"></a>
+  <a href="https://github.com/stanisic-dev/orderflow-footprint"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&logo=typescript&logoColor=white"></a>
+  <a href="https://stanisic-dev.github.io/orderflow-footprint/"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-ff5a1f?style=flat-square&logo=googlechrome&logoColor=white"></a>
+</p>
+
 # orderflow-footprint
 
-[![CI](https://github.com/stanisic-dev/orderflow-footprint/actions/workflows/ci.yml/badge.svg)](https://github.com/stanisic-dev/orderflow-footprint/actions/workflows/ci.yml)
+**Footprint candles, CVD and DOM from raw trades**
 
 Footprint charts from raw trades, in TypeScript, for the browser. Feed it a stream of trades and you get footprint
 candles (bid × ask volume at every price), diagonal and stacked imbalances, delta and CVD, a point of control per
 candle, a session volume profile, an absorption detector, a DOM ladder, and a canvas chart with zoom and pan.
 No runtime dependencies.
 
-**Live demo:** https://stanisic-dev.github.io/orderflow-footprint/ — three hours of real BTCUSDT trades, built in your
+<p align="center">
+  <a href="https://stanisic-dev.github.io/orderflow-footprint/"><img alt="Open the live demo" src="https://img.shields.io/badge/%E2%96%B6%20%20Live%20demo-stanisic--dev.github.io%2Forderflow--footprint-ff5a1f?style=for-the-badge"></a>
+</p>
+
+Three hours of real BTCUSDT trades, built in your
 browser.
 
 ![demo](docs/demo.png)
@@ -123,6 +146,36 @@ test/               node:test, including the chart against a recording canvas co
 docs/               the demo, served by GitHub Pages
 ```
 
+## Architecture
+
+```mermaid
+flowchart LR
+  T["Raw trades<br/>Binance CSV / compact format"] --> FP["footprint.ts<br/>candles · rows · imbalances"]
+  FP --> CVD["cvd.ts<br/>delta · CVD · divergences"]
+  FP --> PR["profile.ts<br/>POC · value area"]
+  FP --> AB["absorption.ts"]
+  B["Order book"] --> LD["ladder.ts"]
+  FP --> V["view.ts + chart.ts<br/>canvas footprint"]
+  LD --> LC["ladder-chart.ts<br/>DOM ladder"]
+```
+
+
+## Tech stack
+
+- TypeScript 5 (strict), no runtime dependencies
+- Canvas 2D renderer with zoom and pan
+- Python helper to encode Binance aggTrades for the demo
+- `node:test`, GitHub Actions, GitHub Pages
+
+
+## Testing
+
+29 `node:test` tests, including the chart drawn against a recording canvas context, so rendering is checked without a browser.
+
+```bash
+npm test
+```
+
 ## Limits
 
 - A footprint built from aggTrades is only as fine as the trades. Binance merges fills of one taker order at one price
@@ -132,6 +185,17 @@ docs/               the demo, served by GitHub Pages
 - Everything is computed in memory. Three hours of BTC is fine; a month of tick data belongs on a server, with the
   same functions run per chunk.
 
+## Contributing
+
+Issues and pull requests are welcome. Please keep changes small and run the tests before opening a PR; a bug report with a failing input is the most useful thing you can send me.
+
 ## License
 
 MIT
+
+---
+
+<p align="center">
+  <a href="https://github.com/stanisic-dev"><img alt="stanisic-dev" src="docs/media/banner-mark.svg" width="28" height="28"></a><br>
+  <sub>Part of the <a href="https://github.com/stanisic-dev"><b>stanisic-dev</b></a> portfolio · built by Stanišić in Belgrade · <a href="mailto:stanisic.dev@gmail.com">stanisic.dev@gmail.com</a></sub>
+</p>
